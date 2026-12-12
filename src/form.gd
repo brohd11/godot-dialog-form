@@ -7,6 +7,7 @@ const BoolField = preload("uid://dkgl215oxf3kk") # bool.gd
 const PathField = preload("fields/path.gd")
 const LineSlider = preload("uid://dgkq7atn21a7j") #! resolve UIRuntime.LineSlider
 const VectorContainer = preload("uid://dmxa5afpv756t") #! resolve UIRuntime.VectorContainer
+const UIScale = preload("res://addons/_lib/ui_runtime/src/ui_scale.gd") #! resolve UIRuntime.UIScale
 
 ## Fixed width of the label column for spinbox / option rows, so fields line up.
 const LABEL_WIDTH = 180
@@ -69,7 +70,7 @@ func _on_canceled():
 
 
 ## Typed values of every field: bool, String (LineEdit, path), int / float (spinboxes, sliders), the
-## chosen value (option), Vector3 (vector3). Headers and labels have no value.
+## chosen value (option), Vector2 / Vector3 (vector2 / vector3). Headers and labels have no value.
 func get_data():
 	var data = {}
 	for _name in constructed_data.keys():
@@ -91,7 +92,7 @@ func get_value(_name):
 		"float_spinbox": return float(control.get_meta(&"spin").value)
 		"int_slider": return int(round(control.value))
 		"float_slider": return float(control.value)
-		"vector3": return control.get_value()
+		"vector2", "vector3": return control.get_value()
 		"option":
 			var ob: OptionButton = control.get_meta(&"option")
 			var values: Array = control.get_meta(&"values")
@@ -113,14 +114,14 @@ func set_value(_name, value) -> void:
 		"path": control.set_text(str(value))
 		"int_spinbox", "float_spinbox": control.get_meta(&"spin").value = value
 		"int_slider", "float_slider": control.set_value_no_signal(value)
-		"vector3": control.set_value_no_signal(value)
+		"vector2", "vector3": control.set_value_no_signal(value)
 		"option":
 			var i: int = control.get_meta(&"values").find(value)
 			if i >= 0:
 				control.get_meta(&"option").select(i)
 
 
-## The built control of a field (a row container for spinbox / option / vector3 fields).
+## The built control of a field (a row container for spinbox / option / vector fields).
 func get_control(_name) -> Control:
 	return constructed_data.get(_name)
 
@@ -196,10 +197,14 @@ func _add_field(_name, data):
 			s.suffix = data.get(Keys.SUFFIX, "")
 			s.set_value_no_signal(data.get(Keys.DEFAULT, s.min_value))
 			control = s
-		"vector3":
+		"vector2", "vector3":
+			var vmode = data.get(Keys.MODE, VectorContainer.Mode.CUSTOM)
+			var v = VectorContainer.vector2(vmode) if type == "vector2" else VectorContainer.vector3(vmode)
 			control = _VectorRow.new()
-			control.setup(label, VectorContainer.vector3(data.get(Keys.MODE, VectorContainer.Mode.CUSTOM)))
-			control.set_value_no_signal(data.get(Keys.DEFAULT, Vector3.ZERO))
+			control.setup(label, v)
+			# No default: the container's mode default applies (zero, or one for SCALE).
+			if data.has(Keys.DEFAULT):
+				control.set_value_no_signal(data[Keys.DEFAULT])
 		"option":
 			var ob := OptionButton.new()
 			var values := []
@@ -249,7 +254,7 @@ func _row(label: String, field: Control) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	var l := Label.new()
 	l.text = label
-	l.custom_minimum_size.x = LABEL_WIDTH
+	l.custom_minimum_size.x = UIScale.px(LABEL_WIDTH)
 	row.add_child(l)
 	row.add_child(field)
 	field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -268,14 +273,14 @@ static func _bold_font(ref: Control) -> Font:
 	return f if f != null else ref.get_theme_font(&"font")
 
 
-## A labelled row holding a Vector3Container, with the container's value API.
+## A labelled row holding a Vector2Container / Vector3Container, with the container's value API.
 class _VectorRow extends HBoxContainer:
 	var vector
 	func setup(label: String, v) -> void:
 		vector = v
 		var l := Label.new()
 		l.text = label
-		l.custom_minimum_size.x = LABEL_WIDTH
+		l.custom_minimum_size.x = UIScale.px(LABEL_WIDTH)
 		add_child(l)
 		add_child(v)
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -332,6 +337,12 @@ class Data:
 	#! keys label:String default:float min:float max:float step:float suffix:String allow_greater:bool allow_lesser:bool tooltip:String target_section:TargetSection
 	static func float_slider(params:={}):
 		params["type"] = "float_slider"
+		return params
+
+	#! keys label:String default:Vector2 mode:int tooltip:String target_section:TargetSection
+	## mode: UIRuntime.VectorContainer.Mode.
+	static func vector2(params:={}):
+		params["type"] = "vector2"
 		return params
 
 	#! keys label:String default:Vector3 mode:int tooltip:String target_section:TargetSection
